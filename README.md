@@ -25,7 +25,7 @@ The `op-secrets` plugin has three parts:
 
 | Part | Type | What it does |
 |---|---|---|
-| Guard | `PreToolUse` hook on Bash | **Blocks** commands that would print a secret: `op read`, `--reveal`, `--otp`, `--no-masking`, `op document get`, `op item get --format json`, `op inject` without `-o`. |
+| Guard | `PreToolUse` hook on Bash, Read and Grep | **Blocks** commands that would print a secret: `op read`, `--reveal`, `--otp`, `--no-masking`, `op document get`, `op item get --format json`, `op inject` without `-o`. Also blocks reading files that `op inject -o` wrote. |
 | Injector | same hook | **Rewrites** any command that uses `{{ op://vault/item/field }}`, or a `$VAR` from the project's `.env.op`, into an `op run` call. 1Password resolves the values in a subprocess and masks them in output. |
 | `1password` skill | Skill | Teaches Claude how to find the right item (`op item list`, `op item get` labels) and write the reference. It works from any directory, including your home directory. |
 
