@@ -1,0 +1,118 @@
+# claude-op
+
+**Let Claude Code use your 1Password secrets without ever seeing them.**
+
+You ask *"check how many users signed up today in the dev database"*. Claude finds the
+database item in 1Password, writes a command that refers to the password instead of
+containing it, and 1Password's own `op run` injects the value when the command runs. The password
+never appears in the conversation, in the transcript, or in the command output.
+
+```text
+You:    how many users signed up today in the dev database?
+
+Claude: op item list --categories Database | grep -i dev
+        op item get "Dev Postgres" --vault Dev            # labels only, password stays hidden
+        PGPASSWORD="{{ op://Dev/Dev Postgres/password }}" psql -h "{{ op://Dev/Dev Postgres/server }}" ...
+
+Hook:   OP_REF_1='op://Dev/Dev Postgres/password' ... op run -- bash -c 'PGPASSWORD="${OP_REF_1}" psql ...'
+```
+
+## What's inside
+
+The `op-secrets` plugin has three parts:
+
+| Part | Type | What it does |
+|---|---|---|
+| Guard | `PreToolUse` hook on Bash | **Blocks** commands that would print a secret: `op read`, `--reveal`, `--otp`, `--no-masking`, `op document get`, `op item get --format json`, `op inject` without `-o`. |
+| Injector | same hook | **Rewrites** any command that uses `{{ op://vault/item/field }}`, or a `$VAR` from the project's `.env.op`, into an `op run` call. 1Password resolves the values in a subprocess and masks them in output. |
+| `1password` skill | Skill | Teaches Claude how to find the right item (`op item list`, `op item get` labels) and write the reference. It works from any directory, including your home directory. |
+
+Hooks run on every command, whatever the model decides, so the guard and the injector
+don't depend on Claude following instructions. The skill only helps Claude find things.
+
+## Requirements
+
+- [Claude Code](https://code.claude.com)
+- [1Password CLI](https://developer.1password.com/docs/cli/get-started/) (`op`) v2, signed in
+  (desktop app integration or `op signin`), or a service account (see [Security](#security-model))
+- `bash` and `jq`
+
+## Install
+
+In Claude Code:
+
+```text
+/plugin marketplace add dimasorik/claude-op
+/plugin install op-secrets@claude-op
+```
+
+From your shell:
+
+```bash
+claude plugin marketplace add dimasorik/claude-op
+claude plugin install op-secrets@claude-op
+```
+
+## Usage
+
+### Ad hoc, from anywhere
+
+Just ask. The skill starts on requests like *"connect to the staging DB, creds are in
+1Password"*, or you can call it directly with `/op-secrets:1password <what to do>`.
+
+You can also write references in commands yourself. Put them inside double quotes or leave them unquoted, never in single quotes:
+
+```bash
+curl -H "Authorization: Bearer {{ op://Dev/Stripe/credential }}" https://api.stripe.com/v1/balance
+```
+
+### Per project: `.env.op`
+
+For secrets a project uses often, commit a `.env.op` file at the project root. It holds only references, never values:
+
+```bash
+DB_PASSWORD=op://Dev/Dev Postgres/password
+STRIPE_KEY=op://Dev/Stripe/credential
+```
+
+Any Bash command that uses `$DB_PASSWORD` or `${STRIPE_KEY}` is wrapped in
+`op run --env-file=.env.op`. At session start, Claude is told which variable names exist.
+
+## Security model
+
+Read this before you rely on it.
+
+- **It prevents accidental exposure. It does not stop an agent that is determined to get around it.** `op run`
+  masks the exact secret value in output, but a command such as `echo "$DB_PASSWORD" | base64`, or one that writes
+  the value to a file, would still leak it. The guard blocks the obvious ways of revealing a secret, not every possible one.
+- **The protection that actually holds is scope.** Give Claude a
+  [service account](https://developer.1password.com/docs/service-accounts/) that can read only a vault of
+  development secrets (`export OP_SERVICE_ACCOUNT_TOKEN=…` before starting `claude`), not your personal account.
+  Then the most that can leak is what's in that vault.
+- Rewritten commands still go through your normal Claude Code permission prompts. You see the exact
+  `op run …` command before it runs.
+
+## Development
+
+```bash
+tests/guard.test.sh                       # hook tests; uses a fake `op`, no account needed
+claude --plugin-dir plugins/op-secrets    # try local changes without installing
+claude plugin validate .
+```
+
+Layout:
+
+```text
+.claude-plugin/marketplace.json     marketplace entry (this repo is the marketplace)
+plugins/op-secrets/
+  .claude-plugin/plugin.json
+  hooks/hooks.json                  PreToolUse(Bash) + SessionStart
+  scripts/guard.sh                  guard and injector
+  scripts/context.sh                lists .env.op variable names at session start
+  skills/1password/SKILL.md
+tests/guard.test.sh
+```
+
+## License
+
+[MIT](LICENSE)
