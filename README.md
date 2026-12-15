@@ -100,6 +100,8 @@ claude --plugin-dir plugins/op-secrets    # try local changes without installing
 claude plugin validate .
 ```
 
+To record a demo, see [demo/](demo/README.md).
+
 Layout:
 
 ```text
@@ -111,6 +113,7 @@ plugins/op-secrets/
   scripts/context.sh                lists .env.op variable names at session start
   skills/1password/SKILL.md
 tests/guard.test.sh
+demo/                               demo database and recording script
 ```
 
 ## License
