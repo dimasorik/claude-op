@@ -24,6 +24,9 @@ The hook rewrites this to `OP_REF_1='op://…' … op run -- bash -c '…'` befo
 
 ## Steps
 
+0. **Project secrets first.** If you were told at session start that `.env.op` variables exist and they cover
+   what the task needs, just use them as `$NAME` in the command (the hook wraps it in `op run`) and skip steps 1–3.
+   Do not run `op whoami`, `op vault list` or `op item list` in that case.
 1. **Check sign-in.** Run `op whoami`. If it fails, stop and ask the user to sign in: `! op signin`
    (or unlock the 1Password desktop app with CLI integration turned on).
 2. **Find the item.** Use the words from the request ("dev", "postgres", "staging"):
