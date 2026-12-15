@@ -10,7 +10,8 @@ name=claude-op-demo
 port=5433
 here="$(cd "$(dirname "$0")" && pwd)"
 
-op whoami >/dev/null || { echo "Sign in to 1Password first: op signin" >&2; exit 1; }
+# not `op whoami`: with desktop app integration it reports "not signed in" until a command unlocks op
+op vault list >/dev/null || { echo "Unlock the 1Password app (or run op signin) and try again" >&2; exit 1; }
 op vault get "$vault" >/dev/null 2>&1 || op vault create "$vault" >/dev/null
 
 if ! op item get "$item" --vault "$vault" >/dev/null 2>&1; then
