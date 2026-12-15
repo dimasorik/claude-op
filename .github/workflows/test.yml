@@ -2,8 +2,15 @@ name: test
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get install -y zsh jq
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y zsh jq
       - run: tests/guard.test.sh
+      - name: tests with macOS system bash 3.2
+        if: runner.os == 'macOS'
+        run: mkdir -p /tmp/b && ln -sf /bin/bash /tmp/b/bash && PATH="/tmp/b:$PATH" tests/guard.test.sh
