@@ -1,6 +1,6 @@
 {
   "name": "op-secrets",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Use 1Password secrets in Bash without the agent seeing them: blocks commands that reveal secrets and runs commands that use secret references through op run.",
   "author": { "name": "Dmitriy Sorochynskyy", "url": "https://github.com/dimasorik" },
   "homepage": "https://github.com/dimasorik/claude-op",

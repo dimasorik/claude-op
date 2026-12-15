@@ -17,17 +17,25 @@ has() { grep -Eq -- "$1" <<<"$cmd"; }
 q() { printf "'%s'" "${1//\'/\'\\\'\'}"; } # POSIX single-quote, works in bash and zsh
 
 # 1. Never let a command print a secret value.
-op='(^|[^[:alnum:]_-])op[[:space:]]+'
+# Check only real `op` invocations: from an `op` command word to the end of its command segment.
+# An `op` word counts at a segment start, after a quote or backtick, after VAR=x, or after a wrapper (sudo, env…).
+# shortcut: a quoted string that starts with "op read…" (e.g. a commit message) is still treated as a command.
+opword="(^|[\"'\`]|(sudo|env|exec|command|xargs|time|nohup)[[:space:]]+)[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*op([[:space:]].*|$)"
+op_lines=$(tr ';&|()' '\n\n\n\n\n' <<<"$cmd" | grep -oE "$opword" || true)
 hint='Write the reference inline as {{ op://vault/item/field }} (or use a $VAR from .env.op) and the hook injects it with op run.'
-has "${op}read([[:space:]]|$)" && deny "op read prints the secret. $hint"
-has '--reveal|--no-masking|--otp' && deny "--reveal / --no-masking / --otp would show secret values to the agent. $hint"
-has "${op}document[[:space:]]+get" && deny "op document get prints the document. Use op inject -i <tpl> -o <file> or op run."
-# shortcut: assumes JSON output of item get includes concealed values; relax if verified otherwise.
-has "${op}item[[:space:]]+get" && has '--format[= ]+json' && deny "op item get --format json can include secret values. Use plain op item get to see field labels."
-has "${op}inject" && ! has '(^|[[:space:]])(-o|--out-file)' && deny "op inject without -o prints secrets. Use op inject -i <tpl> -o <file>."
+while IFS= read -r l; do
+  [[ -z "$l" ]] && continue
+  on() { grep -Eq -- "$1" <<<"$l"; }
+  on 'op[[:space:]]+read([[:space:]]|$)' && deny "op read prints the secret. $hint"
+  on '(^|[[:space:]])--(reveal|no-masking|otp)' && deny "--reveal / --no-masking / --otp would show secret values to the agent. $hint"
+  on 'op[[:space:]]+document[[:space:]]+get' && deny "op document get prints the document. Use op inject -i <tpl> -o <file> or op run."
+  # shortcut: assumes JSON output of item get includes concealed values; relax if verified otherwise.
+  on 'op[[:space:]]+item[[:space:]]+get' && on '--format[= ]+json' && deny "op item get --format json can include secret values. Use plain op item get to see field labels."
+  on 'op[[:space:]]+inject' && ! on '(^|[[:space:]])(-o|--out-file)' && deny "op inject without -o prints secrets. Use op inject -i <tpl> -o <file>."
+done <<<"$op_lines"
 
 # 2. Already under op run: leave it alone.
-has "${op}run" && exit 0
+grep -Eq 'op[[:space:]]+run' <<<"$op_lines" && exit 0
 
 # Inline references -> OP_REF_n variables set in op run's environment.
 prefix=""; n=0
