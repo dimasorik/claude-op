@@ -10,7 +10,8 @@ cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
 envfile="${CLAUDE_PROJECT_DIR:-$(jq -r '.cwd // "."' <<<"$input")}/.env.op"
 
 deny() {
-  jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  jq -n --arg r "$1" '{systemMessage:("🔒 1Password guard blocked this command: " + $r),
+    hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
 has() { grep -Eq -- "$1" <<<"$cmd"; }
@@ -38,12 +39,12 @@ done <<<"$op_lines"
 grep -Eq 'op[[:space:]]+run' <<<"$op_lines" && exit 0
 
 # Inline references -> OP_REF_n variables set in op run's environment.
-prefix=""; n=0
+prefix=""; n=0; used=() # used: names shown to the user, never values
 while IFS= read -r m; do
   [[ -z "$m" || "$cmd" != *"$m"* ]] && continue # empty, or a duplicate already replaced
   n=$((n + 1))
   ref=$(sed -E 's/^\{\{[[:space:]]*//; s/[[:space:]]*\}\}$//' <<<"$m")
-  prefix+="OP_REF_$n=$(q "$ref") "
+  prefix+="OP_REF_$n=$(q "$ref") "; used+=("$ref")
   cmd=${cmd//"$m"/\$\{OP_REF_$n\}}
 done < <(grep -oE '\{\{[[:space:]]*op://[^}]+\}\}' <<<"$cmd" || true)
 
@@ -51,11 +52,12 @@ done < <(grep -oE '\{\{[[:space:]]*op://[^}]+\}\}' <<<"$cmd" || true)
 envarg=""
 if [[ -f "$envfile" ]]; then
   while IFS= read -r v; do
-    [[ -n "$v" ]] && has "\\\$\\{?${v}([^[:alnum:]_]|$)" && { envarg="--env-file=$(q "$envfile") "; break; }
+    [[ -n "$v" ]] && has "\\\$\\{?${v}([^[:alnum:]_]|$)" && { envarg="--env-file=$(q "$envfile") "; used+=("\$$v"); }
   done < <(grep -Eo '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' "$envfile" | sed -E 's/^[[:space:]]*(export[[:space:]]+)?//; s/=$//')
 fi
 
 [[ -z "$prefix$envarg" ]] && exit 0
 wrapped="${prefix}op run ${envarg}-- bash -c $(q "$cmd")"
 # No permissionDecision: the rewritten command still goes through normal permission checks.
-jq --arg c "$wrapped" '{hookSpecificOutput:{hookEventName:"PreToolUse",updatedInput:(.tool_input + {command:$c})}}' <<<"$input"
+msg="🔑 1Password: injecting $(IFS=,; echo "${used[*]}" | sed 's/,/, /g') with op run (values masked)"
+jq --arg c "$wrapped" --arg m "$msg" '{systemMessage:$m, hookSpecificOutput:{hookEventName:"PreToolUse",updatedInput:(.tool_input + {command:$c})}}' <<<"$input"

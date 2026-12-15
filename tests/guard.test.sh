@@ -53,6 +53,10 @@ expect pass 'op run --env-file=.env.op -- ./deploy.sh $DB_PASSWORD'
 # Other tool_input fields survive the rewrite.
 [[ $(run 'echo $DB_PASSWORD' | jq -r .hookSpecificOutput.updatedInput.description) == x ]] && ok "keeps description" || bad "description lost"
 
+# The user sees which secrets are injected (names only) and why a command was blocked.
+[[ $(run 'echo "$DB_PASSWORD {{ op://Dev/X/y }}"' | jq -r .systemMessage) == *'op://Dev/X/y, $DB_PASSWORD'* ]] && ok "message names secrets" || bad "message: $(run 'echo $DB_PASSWORD' | jq -r .systemMessage)"
+[[ $(run 'op read op://a/b/c' | jq -r .systemMessage) == *blocked* ]] && ok "message on block" || bad "no block message"
+
 # Wrapped commands run correctly in bash and zsh (quotes, inline refs, duplicates, spaces in item names).
 for sh in bash zsh; do
   command -v $sh >/dev/null || { echo "skip $sh (not installed)"; continue; }

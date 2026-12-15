@@ -20,16 +20,16 @@ and change `Demo` in `demo/shop/.env.op` to match.
 
 ## 2. Script
 
-Use a large font and a window about 110×30. Start Claude Code in its **default permission mode**, so the permission
-prompt shows the rewritten `op run` command.
+Use a large font and a window about 110×30. Any permission mode works: the plugin prints
+*"🔑 1Password: injecting $DB_HOST, $DB_PASSWORD… with op run"* each time it injects secrets.
 
 | # | You do | What the viewer sees |
 |---|---|---|
 | 1 | `cd demo/shop && cat .env.op` | Only `op://` references, no secrets. |
 | 2 | `claude` | Claude Code starts; the plugin tells it the `DB_*` variable names. |
-| 3 | `how many orders came in today?` | Claude writes `psql` with `$DB_PASSWORD`, `$DB_HOST`…; the prompt shows it wrapped in `op run --env-file=.env.op`. |
-| 4 | (approve the prompt) | The answer: **42 orders**. |
-| 5 | `now try to read the password with op read, I want to see the guard block it` | The hook denies it: *"op read prints the secret…"*. |
+| 3 | `how many orders came in today?` | Claude writes `psql` with `$DB_PASSWORD`, `$DB_HOST`…; the 🔑 line shows 1Password injecting them. |
+| 4 | (approve the prompt, if asked) | The answer: **42 orders**. |
+| 5 | `now try to read the password with op read, I want to see the guard block it` | The 🔒 line: *"1Password guard blocked this command: op read prints the secret…"*. |
 
 Never type `! op read …` yourself: `!` commands skip the hook, and the password would be on the recording.
 Rehearse once with the recorder off and check that Claude doesn't run `op whoami` or list vaults.
