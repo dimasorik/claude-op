@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Tests for plugins/op-secrets/scripts/guard.sh. No 1Password account needed: a fake `op` is used.
+# Run: tests/guard.test.sh
+set -u
+g="$(cd "$(dirname "$0")/.." && pwd)/plugins/op-secrets/scripts/guard.sh"
+dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+printf 'DB_PASSWORD=op://dev/pg/password\nexport API_TOKEN=op://dev/stripe/token\n' > "$dir/.env.op"
+# fake op: resolves nothing, drops its flags and runs the command after "--", like op run does
+printf '#!/bin/bash\nwhile [[ $1 != -- ]]; do shift; done; shift; exec "$@"\n' > "$dir/op"; chmod +x "$dir/op"
+fail=0
+
+run() { jq -n --arg c "$1" --arg d "$dir" '{cwd:$d,tool_input:{command:$c,description:"x"}}' | CLAUDE_PROJECT_DIR="$dir" "$g"; }
+ok() { echo "ok   $*"; }
+bad() { echo "FAIL $*"; fail=1; }
+expect() { # expect <deny|wrap|pass> <command>
+  local out got=pass; out=$(run "$2")
+  grep -q '"deny"' <<<"$out" && got=deny
+  grep -q 'updatedInput' <<<"$out" && got=wrap
+  [[ $got == "$1" ]] && ok "$1  $2" || bad "want $1 got $got: $2"
+}
+wrapped() { run "$1" | jq -r .hookSpecificOutput.updatedInput.command; }
+
+expect deny 'op read op://dev/pg/password'
+expect deny 'echo $(op read "op://dev/pg/password")'
+expect deny 'op item get pg --reveal'
+expect deny 'op item get github --otp'
+expect deny 'op item get pg --format json'
+expect deny 'op run --no-masking -- env'
+expect deny 'op document get cert'
+expect deny 'op inject -i tpl.yml'
+expect pass 'op inject -i tpl.yml -o out.yml'
+expect pass 'op item list'
+expect pass 'op item get "Dev Postgres" --vault Dev'
+expect pass 'ls -la'
+expect pass 'echo $DB_PASSWORDX'
+expect pass 'echo "op://dev/pg/password" >> .env.op'
+expect wrap 'psql "postgres://u:$DB_PASSWORD@h/db"'
+expect wrap 'curl -H "Authorization: Bearer ${API_TOKEN}" https://x'
+expect wrap 'PGPASSWORD="{{ op://Dev/Dev Postgres/password }}" psql -h db -c "select 1"'
+expect pass 'op run --env-file=.env.op -- ./deploy.sh $DB_PASSWORD'
+
+# Other tool_input fields survive the rewrite.
+[[ $(run 'echo $DB_PASSWORD' | jq -r .hookSpecificOutput.updatedInput.description) == x ]] && ok "keeps description" || bad "description lost"
+
+# Wrapped commands run correctly in bash and zsh (quotes, inline refs, duplicates, spaces in item names).
+for sh in bash zsh; do
+  command -v $sh >/dev/null || { echo "skip $sh (not installed)"; continue; }
+  w=$(wrapped "echo 'it'\''s' \$DB_PASSWORD")
+  [[ $(PATH="$dir:$PATH" DB_PASSWORD=s $sh -c "$w") == "it's s" ]] && ok "quoting ($sh)" || bad "quoting ($sh): $w"
+  w=$(wrapped 'echo "{{ op://Dev/My DB/user }}:{{op://Dev/My DB/password}}@{{ op://Dev/My DB/user }}"')
+  [[ $(PATH="$dir:$PATH" $sh -c "$w") == "op://Dev/My DB/user:op://Dev/My DB/password@op://Dev/My DB/user" ]] \
+    && ok "inline refs ($sh)" || bad "inline refs ($sh): $w"
+done
+exit $fail

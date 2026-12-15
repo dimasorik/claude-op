@@ -1,0 +1,13 @@
+{
+  "name": "claude-op",
+  "owner": { "name": "Dmitriy Sorochynskyy", "url": "https://github.com/dimasorik" },
+  "description": "1Password integration for Claude Code: use secrets without the agent seeing them.",
+  "plugins": [
+    {
+      "name": "op-secrets",
+      "source": "./plugins/op-secrets",
+      "description": "Use 1Password secrets in Bash without the agent seeing them. A hook blocks commands that reveal secrets and runs commands that use secret references through op run; a skill finds the right item in 1Password.",
+      "category": "security"
+    }
+  ]
+}
