@@ -5,7 +5,7 @@ when_to_use: >-
   Requests like "check the dev database", "query staging Postgres, creds are in 1Password",
   "call the Stripe API with our test key", "look up the connection details in 1Password and connect".
 argument-hint: "[what to do, e.g. count users in the dev database]"
-allowed-tools: Bash(op whoami*) Bash(op vault list*) Bash(op item list*) Bash(op item get *)
+allowed-tools: Bash(op vault list*) Bash(op item list*) Bash(op item get *)
 ---
 
 # Using 1Password secrets without seeing them
@@ -26,11 +26,11 @@ The hook rewrites this to `OP_REF_1='op://…' … op run -- bash -c '…'` befo
 
 0. **Project secrets first.** If you were told at session start that `.env.op` variables exist and they cover
    what the task needs, just use them as `$NAME` in the command (the hook wraps it in `op run`) and skip steps 1–3.
-   Do not run `op whoami`, `op vault list` or `op item list` in that case.
-1. **Check sign-in.** Run `op whoami`. If it fails, stop and ask the user to sign in: `! op signin`
-   (or unlock the 1Password desktop app with CLI integration turned on).
-2. **Find the item.** Use the words from the request ("dev", "postgres", "staging"):
-   - `op vault list`
+   Do not run `op vault list` or `op item list` in that case.
+1. **Check sign-in.** Run `op vault list` (it also triggers the desktop app's unlock prompt). Don't use `op whoami`:
+   with desktop app integration it reports "not signed in" until another command has unlocked op.
+   If `op vault list` fails, stop and ask the user to unlock the 1Password app or run `! op signin`.
+2. **Find the item.** Use the words from the request ("dev", "postgres", "staging") and the vaults from step 1:
    - `op item list --vault <vault>` or `op item list | grep -i <word>`; add `--categories Database` for databases.
    If several items match and the choice matters (dev vs prod), ask the user which one.
 3. **Read field labels.** `op item get "<item>" --vault <vault>`. Concealed fields print as hidden; that is fine,
