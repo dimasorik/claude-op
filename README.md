@@ -2,6 +2,8 @@
 
 **Let Claude Code use your 1Password secrets without ever seeing them.**
 
+![Claude Code queries a database with credentials from 1Password: .env.op holds only op:// references, and the plugin injects the values with op run](demo/demo.gif)
+
 You ask *"check how many users signed up today in the dev database"*. Claude finds the
 database item in 1Password, writes a command that refers to the password instead of
 containing it, and 1Password's own `op run` injects the value when the command runs. The password
