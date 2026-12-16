@@ -25,7 +25,7 @@ The `op-secrets` plugin has three parts:
 
 | Part | Type | What it does |
 |---|---|---|
-| Guard | `PreToolUse` hook on Bash, Read and Grep | **Blocks** commands that would print a secret: `op read`, `--reveal`, `--otp`, `--no-masking`, `op document get`, `op item get --format json`, `op inject` without `-o`. Also blocks reading files that `op inject -o` wrote. |
+| Guard | `PreToolUse` hook on Bash, Read and Grep | **Blocks** commands that would print a secret: `op read`, `--reveal`, `--otp`, `--no-masking`, `op document get`, `op item get --format json`, `op inject` without `-o`. Also blocks printing, encoding, slicing or dumping an injected variable, reading files that `op inject -o` wrote, and (optionally) vaults outside an allowlist. Logs every decision, without values. |
 | Injector | same hook | **Rewrites** any command that uses `{{ op://vault/item/field }}`, or a `$VAR` from the project's `.env.op`, into an `op run` call. 1Password resolves the values in a subprocess and masks them in output. |
 | `1password` skill | Skill | Teaches Claude how to find the right item (`op item list`, `op item get` labels) and write the reference. It works from any directory, including your home directory. |
 
@@ -80,13 +80,26 @@ STRIPE_KEY=op://Dev/Stripe/credential
 Any Bash command that uses `$DB_PASSWORD` or `${STRIPE_KEY}` is wrapped in
 `op run --env-file=.env.op`. At session start, Claude is told which variable names exist.
 
+## Configuration
+
+Set these in the shell before you start `claude`. The hook reads Claude's environment.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `OP_SECRETS_VAULTS` | not set: all vaults | Comma-separated vault names or IDs, e.g. `Dev, Staging`. A command that would resolve a reference to any other vault is blocked: inline references, `.env.op`, `op run --env-file` files and `op inject` templates. |
+| `OP_SECRETS_LOG` | `~/.local/state/claude-op/audit.log` | Audit log. One tab-separated line per decision: time, session, `inject`/`run`/`deny`, the variable names or the reason, and the command. Commands hold references and `$NAMES`, never values. Set it to `/dev/null` to turn the log off. |
+| `OP_SECRETS_STATE` | `~/.local/state/claude-op/injected` | Files written by `op inject -o`, which can't be read back. |
+
 ## Security model
 
 Read this before you rely on it.
 
 - **It prevents accidental exposure. It does not stop an agent that is determined to get around it.** `op run`
-  masks the exact secret value in output, but a command such as `echo "$DB_PASSWORD" | base64`, or one that writes
-  the value to a file, would still leak it. The guard blocks the obvious ways of revealing a secret, not every possible one.
+  masks only the exact secret value in output. The guard therefore also blocks the common ways of changing or
+  copying a value: printing it (`echo`, `printf`, `cat`, `tee`, a heredoc into a file), encoding or transforming it
+  (`base64`, `xxd`, `tr`, `sed`…), slicing it (`${VAR:0:4}`, `${#VAR}`), and listing the environment (`env`,
+  `printenv`, `export -p`). It also covers your own `OP_SERVICE_ACCOUNT_TOKEN`, which nothing masks.
+  A program that writes the value somewhere by itself, or a script in `python -c`, still gets through.
 - **The protection that actually holds is scope.** Give Claude a
   [service account](https://developer.1password.com/docs/service-accounts/) that can read only a vault of
   development secrets (`export OP_SERVICE_ACCOUNT_TOKEN=…` before starting `claude`), not your personal account.

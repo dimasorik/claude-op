@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 — unreleased
+
+### Added
+- The guard blocks the common ways around `op run`'s masking, which hides only the exact value:
+  printing a secret (`echo`, `printf`, `cat`, `tee`, a heredoc into a file), encoding or transforming it
+  (`base64`, `xxd`, `tr`, `sed`, `awk`…), slicing it (`${VAR:0:4}`, `${VAR//a/b}`, `${#VAR}`), and listing the
+  environment (`env`, `printenv`, `set`, `export -p`, `/proc/*/environ`) in a command that has secrets.
+  Secrets include `.env.op` variables, inline references, `NAME=op://…` assignments, variables from
+  `op run --env-file` files, and `OP_SERVICE_ACCOUNT_TOKEN` / `OP_CONNECT_TOKEN` / `OP_SESSION_*`.
+- `OP_SECRETS_VAULTS`: a vault allowlist enforced by the hook. References to other vaults are blocked,
+  wherever they are: in the command, `.env.op`, an `op run --env-file` file or an `op inject` template.
+- Audit log at `~/.local/state/claude-op/audit.log` (`OP_SECRETS_LOG`): one line per injection, `op run` and
+  block, with variable names and references, never values.
+
 ## 0.1.5 — 2026-12-15
 
 ### Added
