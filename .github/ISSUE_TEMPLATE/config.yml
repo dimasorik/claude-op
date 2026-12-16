@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/dimasorik/claude-op/security/advisories/new
+    about: A command that showed a secret value to the agent. Reported privately.

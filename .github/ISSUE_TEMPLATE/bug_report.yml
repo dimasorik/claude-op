@@ -1,0 +1,43 @@
+name: Bug or false positive
+description: The guard blocked a harmless command, let a leaking command through, or broke a command.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste real secret values, tokens, or private vault and item names.** Use made-up ones.
+        If a command showed a secret value to the agent, use [private reporting](https://github.com/dimasorik/claude-op/security/advisories/new) instead.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      options:
+        - Blocked a harmless command (false positive)
+        - Let a command through that showed a secret
+        - Rewrote a command and broke it
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: The command
+      description: The Bash command as Claude wrote it, with made-up names.
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What the hook did, and what you expected
+      description: The 🔒 or 🔑 message, the rewritten command, or the error.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Plugin version, `op --version`, OS, `bash --version`
+      placeholder: op-secrets 0.2.0, op 2.32.0, macOS 26, bash 3.2.57
+    validations:
+      required: true
