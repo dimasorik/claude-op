@@ -11,18 +11,18 @@ Ideas and votes are welcome in [issues](https://github.com/dimasorik/claude-op/i
 - `1password` skill for finding items from any directory
 - Tests on Linux and macOS, including the bash 3.2 that macOS ships
 
-## 0.2: Close the common leak paths
+## Done (0.2): Close the common leak paths
 
-The guard stops the obvious ways of printing a secret. `op run` masks only the exact value, so a
-changed value (encoded, sliced, written to a file) still gets out. This milestone blocks the common ones.
+`op run` masks only the exact value, so a changed value (encoded, sliced, written to a file) got out.
 
-- [ ] Block printing an injected variable: `echo`, `printf`, `env`, `printenv`, `set`, `declare -p`
-      when an injected variable is involved
-- [ ] Block encoding or slicing an injected variable: `base64`, `xxd`, `od`, `rev`, `${VAR:0:4}`, `| cut`
-- [ ] Block writing an injected variable to a file (`> file`, `tee`)
-- [ ] Vault allowlist, enforced by the hook rather than the skill: `OP_SECRETS_VAULTS="Dev,Staging"`
-      denies references to any other vault, so a production vault can't be used by accident
-- [ ] Audit log: one line per injection with the time, the command and the variable *names*, never values
+- [x] Block printing a secret variable (`echo`, `printf`, `cat`, `tee`, heredocs) and listing the environment
+      (`env`, `printenv`, `set`, `export -p`), including Claude's own `OP_SERVICE_ACCOUNT_TOKEN`
+- [x] Block encoding, transforming or slicing a secret: `base64`, `xxd`, `tr`, `sed`, `${VAR:0:4}`, `${#VAR}`
+- [x] Block writing a secret to a file with those commands
+- [x] Vault allowlist, enforced by the hook rather than the skill: `OP_SECRETS_VAULTS="Dev,Staging"`
+- [x] Audit log: one line per injection, `op run` and block, with variable *names*, never values
+- [ ] Still open: programs that write a secret by themselves, and scripts in `python -c` / `node -e`.
+      Catching these without blocking normal work needs a different approach; ideas welcome
 
 ## 0.3: Easier to set up and use
 
@@ -43,7 +43,7 @@ changed value (encoded, sliced, written to a file) still gets out. This mileston
 1.0 means the `.env.op` format and the hook behaviour are stable, and changes to them follow semver.
 Requirements:
 
-- [ ] Everything in 0.2
+- [x] Everything in 0.2
 - [ ] A written threat model: what the guard stops, what it doesn't, and why scope is the real protection
 - [ ] Used by people outside this repo without open security bugs
 
