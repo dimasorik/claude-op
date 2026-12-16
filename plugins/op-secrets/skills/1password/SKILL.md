@@ -43,6 +43,9 @@ The hook rewrites this to `OP_REF_1='op://…' … op run -- bash -c '…'` befo
 
 - Never run `op read`, `op item get --reveal`, `--otp`, `--format json` on items, or `op run --no-masking`. The hook blocks them;
   do not look for a way around it, such as encoding, echoing or writing a secret to a file.
+- Never print, encode, slice or copy a secret variable, or list the environment (`env`, `printenv`) in a command
+  that has secrets. Pass `$NAME` straight to the program that needs it. For a config file, use `op inject -i <tpl> -o <file>`.
+- If the hook says a vault is not in `OP_SECRETS_VAULTS`, stop and ask the user. Don't use another vault or reference instead.
 - Never ask the user to paste a secret into the chat.
 - Prefer read-only work. Before writing to or changing anything whose item or vault looks like production, ask the user.
 - If the client tool (psql, mysql, mongosh, redis-cli, curl…) is missing, say so; do not install it without asking.

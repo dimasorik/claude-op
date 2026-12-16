@@ -4,10 +4,13 @@
 set -u
 g="$(cd "$(dirname "$0")/.." && pwd)/plugins/op-secrets/scripts/guard.sh"
 dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
-export OP_SECRETS_STATE="$dir/state"
+export OP_SECRETS_STATE="$dir/state" OP_SECRETS_LOG="$dir/audit.log"
+unset OP_SECRETS_VAULTS OP_SERVICE_ACCOUNT_TOKEN OP_CONNECT_TOKEN
 printf 'DB_PASSWORD=op://dev/pg/password\nexport API_TOKEN=op://dev/stripe/token\n' > "$dir/.env.op"
 # fake op: resolves nothing, drops its flags and runs the command after "--", like op run does
 printf '#!/bin/bash\nwhile [[ $1 != -- ]]; do shift; done; shift; exec "$@"\n' > "$dir/op"; chmod +x "$dir/op"
+# show: prints its arguments, standing in for a real program (echo itself is blocked with secrets)
+printf '#!/bin/bash\necho "$@"\n' > "$dir/show"; chmod +x "$dir/show"
 fail=0
 
 run() { jq -n --arg c "$1" --arg d "$dir" '{cwd:$d,tool_input:{command:$c,description:"x"}}' | CLAUDE_PROJECT_DIR="$dir" "$g"; }
@@ -52,7 +55,7 @@ expect wrap 'PGPASSWORD="{{ op://Dev/Dev Postgres/password }}" psql -h db -c "se
 expect pass 'op run --env-file=.env.op -- ./deploy.sh $DB_PASSWORD'
 
 # Other tool_input fields survive the rewrite.
-[[ $(run 'echo $DB_PASSWORD' | jq -r .hookSpecificOutput.updatedInput.description) == x ]] && ok "keeps description" || bad "description lost"
+[[ $(run 'show $DB_PASSWORD' | jq -r .hookSpecificOutput.updatedInput.description) == x ]] && ok "keeps description" || bad "description lost"
 
 # JSON output of op item get contains concealed values (verified with op 2.32), however it is requested (v0.1.5).
 expect deny 'op item get pg --format=JSON'
@@ -87,15 +90,67 @@ for t in Read Grep; do
 done
 
 # The user sees which secrets are injected (names only) and why a command was blocked.
-[[ $(run 'echo "$DB_PASSWORD {{ op://Dev/X/y }}"' | jq -r .systemMessage) == *'op://Dev/X/y, $DB_PASSWORD'* ]] && ok "message names secrets" || bad "message: $(run 'echo $DB_PASSWORD' | jq -r .systemMessage)"
+[[ $(run 'show "$DB_PASSWORD {{ op://Dev/X/y }}"' | jq -r .systemMessage) == *'op://Dev/X/y, $DB_PASSWORD'* ]] && ok "message names secrets" || bad "message: $(run 'show $DB_PASSWORD' | jq -r .systemMessage)"
 [[ $(run 'op read op://a/b/c' | jq -r .systemMessage) == *blocked* ]] && ok "message on block" || bad "no block message"
+
+# Printing, transforming or dumping a secret is blocked: op run masks only the exact value (v0.2.0).
+expect deny 'echo $DB_PASSWORD'
+expect deny 'printf %s "$API_TOKEN" > tok.txt'
+expect deny 'echo "{{ op://dev/pg/password }}"'
+expect deny 'echo $DB_PASSWORD | base64'
+expect deny 'base64 <<<"$DB_PASSWORD"'
+expect deny 'psql -h db | tr a-z A-Z <<< "{{ op://dev/pg/password }}"'
+expect deny 'bash -c "echo $DB_PASSWORD"'
+expect deny 'tee pw.txt <<<"$DB_PASSWORD"'
+expect deny $'cat > app.conf <<EOF\npassword=$DB_PASSWORD\nEOF'
+expect deny 'psql -p ${DB_PASSWORD:0:4}'
+expect deny 'show ${#API_TOKEN}'
+expect deny 'show ${DB_PASSWORD//a/b}'
+expect deny 'echo $OP_REF_1'
+expect deny 'echo $OP_SERVICE_ACCOUNT_TOKEN'
+expect deny 'op run --env-file=.env.op -- env'
+expect deny 'op run --env-file=.env.op -- printenv DB_PASSWORD'
+expect deny 'op run -- sh -c "export -p"'
+expect deny 'X=op://dev/pg/password op run -- sh -c "echo \$X"'
+expect deny 'show $DB_PASSWORD; set > vars.txt'
+expect wrap 'set -euo pipefail; psql "$DB_PASSWORD"'
+expect wrap 'set -e; show ${DB_PASSWORD:-none} ${DB_PORT:-5432}'
+expect wrap 'docker login -u x --password-stdin <<<"$DB_PASSWORD"'
+expect wrap 'curl -H "Authorization: Bearer ${API_TOKEN}" https://x > out.json'
+expect wrap $'cat > q.sql <<\'EOF\'\nselect 1\nEOF\npsql "$DB_PASSWORD" -f q.sql'
+expect pass 'env | grep PATH'
+expect pass 'echo $HOME; export -p'
+out=$(OP_SERVICE_ACCOUNT_TOKEN=x run 'env'); grep -q '"deny"' <<<"$out" && ok "deny: env with a service account token" || bad "env with token not denied"
+
+# OP_SECRETS_VAULTS allows only the listed vaults (v0.2.0).
+printf 'X=op://Prod/db/password\n' > "$dir/prod.env"
+printf 'pw: {{ op://Prod/db/password }}\n' > "$dir/prod.tpl"
+vaults() { local want=$1 out got=pass; out=$(OP_SECRETS_VAULTS="dev, Staging Area" run "$2")
+  grep -q '"deny"' <<<"$out" && got=deny; grep -q 'updatedInput' <<<"$out" && got=wrap
+  [[ $got == "$want" ]] && ok "$want  (vaults) $2" || bad "want $want got $got (vaults): $2"; }
+vaults deny 'psql "{{ op://Prod/db/password }}"'
+vaults wrap 'psql "{{ op://Dev/db/password }}"'
+vaults wrap 'psql "{{ op://Staging Area/db/password }}"'
+vaults wrap 'psql "$DB_PASSWORD"'
+vaults deny 'op run --env-file=prod.env -- ./x'
+vaults deny 'op inject -i prod.tpl -o prod.yml'
+vaults pass 'op item list'
+vaults pass 'echo "X=op://Prod/db/password" >> notes.txt'
+expect wrap 'psql "{{ op://Prod/db/password }}"'
+
+# Audit log: one line per decision, with names and references, never values (v0.2.0).
+: > "$OP_SECRETS_LOG"
+run 'psql "$DB_PASSWORD"' >/dev/null; run 'op read op://a/b/c' >/dev/null; run 'op run -- ./x' >/dev/null; run 'ls' >/dev/null
+[[ $(cut -f3 "$OP_SECRETS_LOG" | paste -sd, -) == inject,deny,run ]] && ok "audit events" || bad "audit: $(cat "$OP_SECRETS_LOG")"
+[[ $(sed -n 1p "$OP_SECRETS_LOG" | cut -f4) == '$DB_PASSWORD' && $(sed -n 1p "$OP_SECRETS_LOG" | awk -F'\t' '{print NF}') == 5 ]] \
+  && ok "audit line fields" || bad "audit line: $(sed -n 1p "$OP_SECRETS_LOG")"
 
 # Wrapped commands run correctly in bash and zsh (quotes, inline refs, duplicates, spaces in item names).
 for sh in bash zsh; do
   command -v $sh >/dev/null || { echo "skip $sh (not installed)"; continue; }
-  w=$(wrapped "echo 'it'\''s' \$DB_PASSWORD")
+  w=$(wrapped "show 'it'\''s' \$DB_PASSWORD")
   [[ $(PATH="$dir:$PATH" DB_PASSWORD=s $sh -c "$w") == "it's s" ]] && ok "quoting ($sh)" || bad "quoting ($sh): $w"
-  w=$(wrapped 'echo "{{ op://Dev/My DB/user }}:{{op://Dev/My DB/password}}@{{ op://Dev/My DB/user }}"')
+  w=$(wrapped 'show "{{ op://Dev/My DB/user }}:{{op://Dev/My DB/password}}@{{ op://Dev/My DB/user }}"')
   [[ $(PATH="$dir:$PATH" $sh -c "$w") == "op://Dev/My DB/user:op://Dev/My DB/password@op://Dev/My DB/user" ]] \
     && ok "inline refs ($sh)" || bad "inline refs ($sh): $w"
 done
