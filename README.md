@@ -102,7 +102,7 @@ claude --plugin-dir plugins/op-secrets    # try local changes without installing
 claude plugin validate .
 ```
 
-To record a demo, see [demo/](demo/README.md).
+To record a demo, see [demo/](demo/README.md). Planned work is in [ROADMAP.md](ROADMAP.md); to contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Layout:
 
@@ -110,7 +110,7 @@ Layout:
 .claude-plugin/marketplace.json     marketplace entry (this repo is the marketplace)
 plugins/op-secrets/
   .claude-plugin/plugin.json
-  hooks/hooks.json                  PreToolUse(Bash) + SessionStart
+  hooks/hooks.json                  PreToolUse(Bash, Read, Grep) + SessionStart
   scripts/guard.sh                  guard and injector
   scripts/context.sh                lists .env.op variable names at session start
   skills/1password/SKILL.md
