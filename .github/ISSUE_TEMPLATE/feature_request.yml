@@ -1,0 +1,16 @@
+name: Feature or idea
+description: Suggest a check, a command, or support for another tool or agent.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: What were you trying to do, and what got in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. Check ROADMAP.md first; it may already be planned.
