@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — unreleased
+## 0.2.0 — 2026-12-16
 
 ### Added
 - The guard blocks the common ways around `op run`'s masking, which hides only the exact value:
