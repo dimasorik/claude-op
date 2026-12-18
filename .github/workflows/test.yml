@@ -17,3 +17,25 @@ jobs:
       - name: tests with macOS system bash 3.2
         if: runner.os == 'macOS'
         run: mkdir -p /tmp/b && ln -sf /bin/bash /tmp/b/bash && PATH="/tmp/b:$PATH" tests/guard.test.sh
+
+  # On main, after the tests: if the version (below) has no release yet, create the
+  # vX.Y.Z tag and GitHub release from its CHANGELOG entry. So a release is a merged version bump.
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(jq -r .version plugins/op-secrets/.claude-plugin/plugin.json)
+          test -n "$v" || { echo "no version found"; exit 1; }
+          gh release view "v$v" >/dev/null 2>&1 && { echo "v$v is already released"; exit 0; }
+          awk -v v="$v" '/^## /{on = ($0 ~ "^## \\[?" v "\\]?( |$)"); next} on' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "CHANGELOG.md has no entry for $v"; exit 1; }
+          gh release create "v$v" --target "$GITHUB_SHA" --title "v$v" --notes-file notes.md
