@@ -154,4 +154,17 @@ for sh in bash zsh; do
   [[ $(PATH="$dir:$PATH" $sh -c "$w") == "op://Dev/My DB/user:op://Dev/My DB/password@op://Dev/My DB/user" ]] \
     && ok "inline refs ($sh)" || bad "inline refs ($sh): $w"
 done
+# Session-start check (context.sh): says when op is missing or has no account, silent when it works.
+c="$(dirname "$g")/context.sh"; bin=$(mktemp -d)
+for t in bash jq grep sed paste dirname cat; do ln -sf "$(command -v $t)" "$bin/$t"; done
+ctx() { (cd "$bin" && PATH="$bin" CLAUDE_PROJECT_DIR="$bin" "$(command -v bash)" "$c"); }
+grep -q "not installed" <<<"$(ctx)" && ok "context: op missing" || bad "context: op missing: $(ctx)"
+printf '#!/bin/bash\n' > "$bin/op"; chmod +x "$bin/op"
+grep -q "no account" <<<"$(ctx)" && ok "context: no account" || bad "context: no account: $(ctx)"
+[[ -z $(OP_SERVICE_ACCOUNT_TOKEN=x ctx) ]] && ok "context: service account is enough" || bad "context: service account: $(OP_SERVICE_ACCOUNT_TOKEN=x ctx)"
+printf '#!/bin/bash\necho "URL EMAIL USER ID"\n' > "$bin/op"
+[[ -z $(ctx) ]] && ok "context: silent when op has an account" || bad "context: account: $(ctx)"
+cp "$dir/.env.op" "$bin/"
+grep -q "DB_PASSWORD, API_TOKEN" <<<"$(ctx)" && ok "context: lists .env.op names" || bad "context: names: $(ctx)"
+rm -rf "$bin"
 exit $fail

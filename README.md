@@ -78,7 +78,8 @@ STRIPE_KEY=op://Dev/Stripe/credential
 ```
 
 Any Bash command that uses `$DB_PASSWORD` or `${STRIPE_KEY}` is wrapped in
-`op run --env-file=.env.op`. At session start, Claude is told which variable names exist.
+`op run --env-file=.env.op`. At session start, Claude is told which variable names exist, and whether `op` is missing or has
+no account, so it can tell you what to fix before a command fails.
 
 ## Configuration
 
@@ -125,11 +126,18 @@ plugins/op-secrets/
   .claude-plugin/plugin.json
   hooks/hooks.json                  PreToolUse(Bash, Read, Grep) + SessionStart
   scripts/guard.sh                  guard and injector
-  scripts/context.sh                lists .env.op variable names at session start
+  scripts/context.sh                session start: op check, .env.op variable names
   skills/1password/SKILL.md
 tests/guard.test.sh
 demo/                               demo database and recording script
 ```
+
+## Related
+
+- [cc-rex](https://github.com/dimasorik/cc-rex): Claude Code plugin that runs long commands in a Rex pane you can watch.
+- [pi-rex](https://github.com/dimasorik/pi-rex): the same for the pi coding agent.
+- [pi-mermaid](https://github.com/dimasorik/pi-mermaid): pi extension that draws Mermaid diagrams in the transcript.
+- [java-dev-rex-plugins](https://github.com/dimasorik/java-dev-rex-plugins): Rex plugins to build Maven projects, manage Docker, and jump to any tab.
 
 ## License
 
