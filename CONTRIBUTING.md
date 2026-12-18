@@ -27,7 +27,8 @@ bypasses ("this command printed a secret") are the most useful contributions.
    no `mapfile`, no expanding an empty array under `set -u`. CI runs the tests with it.
 5. Add a line to `CHANGELOG.md` under the next version, and open a pull request. CI must pass before merging.
 
-Plugin version numbers follow [semver](https://semver.org). The maintainer bumps the version and tags releases.
+Plugin version numbers follow [semver](https://semver.org). The maintainer bumps the version in `plugin.json` with a CHANGELOG entry; once that is on `main` and
+the tests pass, CI creates the tag and GitHub release.
 
 ## Scope
 

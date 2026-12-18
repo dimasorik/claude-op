@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-18
 
 ### Added
 - Session-start check: Claude is told when `op` is not installed or has no account, with what the
   user should do. It does not call `op whoami`, which reports "not signed in" before the first
   Touch ID prompt even when everything works.
+- README links the related projects.
+
+### Changed
+- Releases are automatic: when a version bump reaches `main` and the tests pass, CI creates the
+  tag and GitHub release from the CHANGELOG entry.
 
 ## 0.2.0 — 2026-12-16
 
