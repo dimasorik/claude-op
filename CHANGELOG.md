@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Session-start check: Claude is told when `op` is not installed or has no account, with what the
+  user should do. It does not call `op whoami`, which reports "not signed in" before the first
+  Touch ID prompt even when everything works.
+
 ## 0.2.0 — 2026-12-16
 
 ### Added

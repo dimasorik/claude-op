@@ -27,7 +27,7 @@ Ideas and votes are welcome in [issues](https://github.com/dimasorik/claude-op/i
 ## 0.3: Easier to set up and use
 
 - [ ] `/op-secrets:init` command: pick a 1Password item and write a `.env.op` from its field labels
-- [ ] Check at session start that `op` is installed and signed in, and say what to do if it isn't
+- [x] Check at session start that `op` is installed and has an account, and say what to do if it isn't
 - [ ] Service-account setup guide: create a vault, a scoped token, and start `claude` with it
 - [ ] Find `.env.op` in subdirectories (monorepos), or let a setting choose the path
 - [ ] Plugin icon and a submission to the Anthropic plugin directory
