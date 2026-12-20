@@ -103,10 +103,45 @@ Read this before you rely on it.
   A program that writes the value somewhere by itself, or a script in `python -c`, still gets through.
 - **The protection that actually holds is scope.** Give Claude a
   [service account](https://developer.1password.com/docs/service-accounts/) that can read only a vault of
-  development secrets (`export OP_SERVICE_ACCOUNT_TOKEN=…` before starting `claude`), not your personal account.
-  Then the most that can leak is what's in that vault.
+  development secrets, not your personal account. Then the most that can leak is what's in that vault.
+  See [Service account setup](#service-account-setup).
 - Rewritten commands still go through your normal Claude Code permission prompts. You see the exact
   `op run …` command before it runs.
+
+## Service account setup
+
+Ten minutes, once. Afterwards Claude can read only the secrets you put in one vault.
+
+1. **A vault for Claude.** Create a vault, for example `Claude Dev`, in the 1Password app or with
+   `op vault create "Claude Dev"`. Put in it only the development secrets Claude should use: a local
+   database password, a test API key. Your `.env.op` references then point at this vault
+   (`op://Claude Dev/Dev Postgres/password`).
+
+2. **A read-only service account for that vault**, with an expiry:
+
+   ```sh
+   op service-account create "Claude Code" --expires-in 90d --vault "Claude Dev:read_items"
+   ```
+
+   1Password shows the token **once**: save it at once as an item in a vault Claude can't read, for
+   example your Private vault. Service accounts can never get your Personal, Private or Employee vault,
+   and can't be changed later: to change the vaults, revoke it and create a new one. You can also
+   create it on 1Password.com, in the Developer section.
+
+3. **Start Claude with it.** Read the token from 1Password when you start `claude`, so it never sits in
+   a file or your shell history, and add the vault allowlist as a second fence:
+
+   ```sh
+   OP_SERVICE_ACCOUNT_TOKEN="$(op read "op://Private/Claude Code/credential")" \
+   OP_SECRETS_VAULTS="Claude Dev" claude
+   ```
+
+   Change the reference to where you saved the token in step 2. An alias such as `claude-dev` saves
+   typing. With the token set, `op` uses the service account instead of the desktop app: no Touch ID
+   prompts, and no access to anything outside `Claude Dev`.
+
+4. **Check it.** Ask Claude "which 1Password vaults can you see?". It runs `op vault list`, which should
+   show only `Claude Dev`. The guard also blocks any command that would print the token itself.
 
 ## Development
 
