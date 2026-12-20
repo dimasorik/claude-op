@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- README: service-account setup guide: a vault for Claude, a read-only service account with an
+  expiry, starting `claude` with its token read from 1Password, and a check.
+
 ## 0.3.0 — 2026-12-18
 
 ### Added
