@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 — 2026-12-20
 
 ### Added
 - README: service-account setup guide: a vault for Claude, a read-only service account with an
