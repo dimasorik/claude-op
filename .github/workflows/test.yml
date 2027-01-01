@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: the title picks the version
 jobs:
   test:
     strategy:
@@ -11,6 +12,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the PR's merge commit and main, for the release check
+      # Every merge to main releases: a PR that changes what users get must carry its version.
+      - name: Release version
+        if: github.event_name == 'pull_request' && runner.os == 'Linux'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: bash .github/check-release.sh "$TITLE"
       - if: runner.os == 'Linux'
         run: sudo apt-get install -y zsh jq
       - run: tests/guard.test.sh
